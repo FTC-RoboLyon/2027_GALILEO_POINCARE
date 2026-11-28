@@ -1,7 +1,7 @@
 /*******************************************************************************
  *
  * File        : PoseHandoff.java (v1.0)
- * Project     : Robo'Lyon FTC base - teamcode (robot-specific code)
+ * Library     : LyonLib (RBL) - FIRST edition (pure Java 8, no FTC SDK dependency)
  * Description : Hands the END pose of the AUTONOMOUS over to the TELEOP (field-centric driving):
  *               same app process, static memory, limited validity in time.
  *
@@ -11,7 +11,7 @@
  * Github      : https://github.com/Team5553-RoboLyon
  *
  *******************************************************************************/
-package org.firstinspires.ftc.teamcode.autos;
+package org.firstinspires.ftc.LyonLib.FIRST.localization;
 
 import org.firstinspires.ftc.LyonLib.FIRST.kinematics.Pose2d;
 

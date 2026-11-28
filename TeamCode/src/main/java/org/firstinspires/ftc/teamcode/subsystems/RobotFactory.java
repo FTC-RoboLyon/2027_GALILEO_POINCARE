@@ -27,8 +27,8 @@ import org.firstinspires.ftc.teamcode.subsystems.drivetrain.DcMotorWheelIO;
 import org.firstinspires.ftc.LyonLib.FIRST.drive.WheelIO;
 import org.firstinspires.ftc.LyonLib.FIRST.localization.MecanumLocalizer;
 import org.firstinspires.ftc.LyonLib.FIRST.localization.RobotLocalizer;
-import org.firstinspires.ftc.teamcode.subsystems.localization.OTOS;
-import org.firstinspires.ftc.teamcode.subsystems.localization.OdometryWithPinpoint;
+import org.firstinspires.ftc.LyonLib.FTC.localization.OTOS;
+import org.firstinspires.ftc.LyonLib.FTC.localization.OdometryWithPinpoint;
 
 /**
  * Assembles the robot from a {@link RobotConfig}. Behaviour identical to the

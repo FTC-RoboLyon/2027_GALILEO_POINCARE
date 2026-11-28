@@ -1,7 +1,7 @@
 /*******************************************************************************
  *
  * File        : NamedActions.java (v1.0)
- * Project     : Robo'Lyon FTC base - teamcode (robot-specific code)
+ * Library     : LyonLib (RBL) - FIRST edition (pure Java 8, no FTC SDK dependency)
  * Description : Registry of the NAMED COMMANDS of autonomous routines (PathPlanner "Named Command"
  *               block, "ACTION name" sequence step). Empty in this release (drive base only): game
  *               mechanisms are added here, one line per command.
@@ -12,7 +12,7 @@
  * Github      : https://github.com/Team5553-RoboLyon
  *
  *******************************************************************************/
-package org.firstinspires.ftc.teamcode.autos;
+package org.firstinspires.ftc.LyonLib.FIRST.trajectory;
 
 import org.firstinspires.ftc.LyonLib.FIRST.trajectory.SequenceRunner;
 

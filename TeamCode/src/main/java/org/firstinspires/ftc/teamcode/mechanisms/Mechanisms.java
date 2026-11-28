@@ -18,7 +18,6 @@ import java.util.List;
 /**
  * Registry of the robot's mechanisms. Add one line per mechanism in {@link #create()}; the TeleOp and the
  * competition autonomous pick them up automatically (init, periodic, teleop, stop, logging, error handling).
- * Empty in the base: drivetrain only. See docs/AJOUTER_UN_MECANISME.md.
  */
 public final class Mechanisms
 {
@@ -28,8 +27,9 @@ public final class Mechanisms
     public static List<Mechanism> create()
     {
         List<Mechanism> list = new ArrayList<>();
-        // list.add(new Shooter());
-        // list.add(new Intake());
+        list.add(new Intake());
+        list.add(new Shooter());
+        list.add(new Turret());
         return list;
     }
 }

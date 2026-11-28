@@ -13,6 +13,8 @@
  *******************************************************************************/
 package org.firstinspires.ftc.teamcode.subsystems.drivetrain;
 
+import org.firstinspires.ftc.LyonLib.FIRST.drive.DriveTelemetry;
+
 import org.firstinspires.ftc.LyonLib.FIRST.control.GoToPoseController;
 import org.firstinspires.ftc.LyonLib.FIRST.drive.DriveIO;
 import org.firstinspires.ftc.LyonLib.FIRST.kinematics.ChassisSpeeds;

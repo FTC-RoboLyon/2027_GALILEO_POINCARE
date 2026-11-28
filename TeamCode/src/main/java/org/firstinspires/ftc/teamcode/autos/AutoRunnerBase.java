@@ -14,6 +14,9 @@
  *******************************************************************************/
 package org.firstinspires.ftc.teamcode.autos;
 
+import org.firstinspires.ftc.LyonLib.FIRST.localization.PoseHandoff;
+import org.firstinspires.ftc.LyonLib.FIRST.trajectory.CampaignReport;
+
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
@@ -30,12 +33,12 @@ import org.firstinspires.ftc.LyonLib.FIRST.utils.EdgeDetector;
 import org.firstinspires.ftc.teamcode.config.ConfigLock;
 import org.firstinspires.ftc.teamcode.config.RobotConfig;
 import org.firstinspires.ftc.teamcode.config.RobotParams;
-import org.firstinspires.ftc.teamcode.hardware.HubBulkCache;
+import org.firstinspires.ftc.LyonLib.FTC.hardware.HubBulkCache;
 import org.firstinspires.ftc.teamcode.mechanisms.MechanismSet;
 import org.firstinspires.ftc.teamcode.logging.LogFactory;
 import org.firstinspires.ftc.teamcode.safety.SafetyKit;
 import org.firstinspires.ftc.teamcode.subsystems.RobotFactory;
-import org.firstinspires.ftc.teamcode.trajectory.FtcTrajectoryAssets;
+import org.firstinspires.ftc.LyonLib.FTC.trajectory.FtcTrajectoryAssets;
 
 import java.util.ArrayList;
 import java.util.List;

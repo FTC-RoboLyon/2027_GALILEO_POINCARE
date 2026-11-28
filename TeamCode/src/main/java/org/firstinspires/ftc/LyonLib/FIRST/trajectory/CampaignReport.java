@@ -1,7 +1,7 @@
 /*******************************************************************************
  *
  * File        : CampaignReport.java (v1.0)
- * Project     : Robo'Lyon FTC base - teamcode (robot-specific code)
+ * Library     : LyonLib (RBL) - FIRST edition (pure Java 8, no FTC SDK dependency)
  * Description : Appends one line per executed move to reports/campagne.csv (measurement campaign).
  *
  * Authors     : Robo'Lyon (AKA), 2026
@@ -10,7 +10,7 @@
  * Github      : https://github.com/Team5553-RoboLyon
  *
  *******************************************************************************/
-package org.firstinspires.ftc.teamcode.autos;
+package org.firstinspires.ftc.LyonLib.FIRST.trajectory;
 
 import org.firstinspires.ftc.LyonLib.FIRST.trajectory.SequenceRunner;
 

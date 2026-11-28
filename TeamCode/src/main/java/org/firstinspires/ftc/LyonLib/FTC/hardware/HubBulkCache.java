@@ -1,7 +1,7 @@
 /*******************************************************************************
  *
  * File        : HubBulkCache.java (v1.0)
- * Project     : Robo'Lyon FTC base - teamcode (robot-specific code)
+ * Library     : LyonLib (RBL) - FTC edition (depends on the FTC SDK)
  * Description : Bulk-read cache of the REV hubs (one transaction per hub and per loop for
  *               all motor encoder values).
  *
@@ -11,7 +11,7 @@
  * Github      : https://github.com/Team5553-RoboLyon
  *
  *******************************************************************************/
-package org.firstinspires.ftc.teamcode.hardware;
+package org.firstinspires.ftc.LyonLib.FTC.hardware;
 
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.HardwareMap;

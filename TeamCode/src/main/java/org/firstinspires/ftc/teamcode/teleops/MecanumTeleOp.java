@@ -13,7 +13,7 @@
  *******************************************************************************/
 package org.firstinspires.ftc.teamcode.teleops;
 
-import org.firstinspires.ftc.teamcode.autos.PoseHandoff;
+import org.firstinspires.ftc.LyonLib.FIRST.localization.PoseHandoff;
 
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
@@ -28,18 +28,18 @@ import org.firstinspires.ftc.LyonLib.FTC.utils.VoltageCompensator;
 import org.firstinspires.ftc.LyonLib.FIRST.localization.RobotLocalizer;
 
 
-import org.firstinspires.ftc.teamcode.GeneralTelemetry;
+import org.firstinspires.ftc.LyonLib.FTC.logging.GeneralTelemetry;
 import org.firstinspires.ftc.teamcode.config.ConfigLock;
 import org.firstinspires.ftc.teamcode.config.RobotConfig;
 import org.firstinspires.ftc.teamcode.config.RobotParams;
 import org.firstinspires.ftc.teamcode.logging.LogFactory;
 import org.firstinspires.ftc.teamcode.subsystems.RobotFactory;
 import org.firstinspires.ftc.LyonLib.FIRST.utils.EdgeDetector;
-import org.firstinspires.ftc.teamcode.subsystems.localization.OTOS;
-import org.firstinspires.ftc.teamcode.hardware.HubBulkCache;
+import org.firstinspires.ftc.LyonLib.FTC.localization.OTOS;
+import org.firstinspires.ftc.LyonLib.FTC.hardware.HubBulkCache;
 import org.firstinspires.ftc.teamcode.mechanisms.MechanismSet;
 
-import org.firstinspires.ftc.teamcode.subsystems.localization.OdometryWithPinpoint;
+import org.firstinspires.ftc.LyonLib.FTC.localization.OdometryWithPinpoint;
 import org.firstinspires.ftc.teamcode.subsystems.drivetrain.DrivetrainSubsystem;
 
 /**
@@ -62,7 +62,7 @@ public class MecanumTeleOp extends LinearOpMode {
     private OdometryWithPinpoint odo;
     // S1: OTOS read and logged WITHOUT being fused (data for the fusion decision)
     private OTOS otosLog = null;
-    // COMP: the jig-return trials (A/B) of the development build are removed: A/B belong to the mechanisms.
+    // COMP: the jig-return trials (CROSS/CIRCLE) of the development build are removed: those buttons belong to the mechanisms.
     private long lastTelemetryNs = 0;
 
 
@@ -219,6 +219,7 @@ public class MecanumTeleOp extends LinearOpMode {
                 telemetry.addData("Pinpoint seul x/y (m)", "%.3f / %.3f", po.xMeters, po.yMeters);
                 telemetry.addData("Pinpoint seul cap (deg)", "%.1f", Math.toDegrees(po.headingRadians));
                 telemetry.addData("boucle (ms)", "%.1f (max %.1f)", profiler.getLastPeriodMs(), profiler.getMaxPeriodMs());
+                for (String l : mech.statusLines()) telemetry.addLine(l);
                 for (String w : mech.problems()) telemetry.addLine("! " + w);
                 if (loc.deadWheel != null && loc.deadWheel.HasMonitor())
                     telemetry.addLine(String.format(java.util.Locale.ROOT, "Surveillance OTOS : %s | ecart %.0f mm / seuil %.0f mm | defauts %d / %d fenetres",

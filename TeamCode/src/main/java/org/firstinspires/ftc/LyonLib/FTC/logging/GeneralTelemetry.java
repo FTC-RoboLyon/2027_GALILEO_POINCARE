@@ -1,7 +1,7 @@
 /*******************************************************************************
  *
  * File        : GeneralTelemetry.java (v1.0)
- * Project     : Robo'Lyon FTC base - teamcode (robot-specific code)
+ * Library     : LyonLib (RBL) - FTC edition (depends on the FTC SDK)
  * Description : Logs the general robot signals (match phase, battery, gamepads) under "General/".
  *
  * Authors     : Robo'Lyon (AKA), 2026
@@ -10,15 +10,15 @@
  * Github      : https://github.com/Team5553-RoboLyon
  *
  *******************************************************************************/
-package org.firstinspires.ftc.teamcode;
+package org.firstinspires.ftc.LyonLib.FTC.logging;
 
 import com.qualcomm.robotcore.hardware.Gamepad;
 import org.firstinspires.ftc.LyonLib.FIRST.logging.common.RealtimeLogger;
 
 /**
  * Decides WHAT to log for the robot in general (the keys and which fields),
- * under the "General/" group. Same shape as {@link org.firstinspires.ftc.teamcode.subsystems.drivetrain.DriveTelemetry}
- * but on the teamcode side, since it reads {@link Gamepad} (FTC SDK).
+ * under the "General/" group. Same shape as {@link org.firstinspires.ftc.LyonLib.FIRST.drive.DriveTelemetry}
+ * but in the FTC edition, since it reads {@link Gamepad} (FTC SDK).
  *
  * <p>The log timestamp / systemTime entry is already written by the WPILOG
  * logger, so it is not duplicated here.

@@ -14,6 +14,8 @@
  *******************************************************************************/
 package org.firstinspires.ftc.teamcode.autos;
 
+import org.firstinspires.ftc.LyonLib.FIRST.trajectory.NamedActions;
+
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.LyonLib.FIRST.control.GoToPoseController;
@@ -30,7 +32,7 @@ import org.firstinspires.ftc.LyonLib.FIRST.trajectory.SequenceRunner;
 import org.firstinspires.ftc.LyonLib.FIRST.trajectory.SequenceSpec;
 import org.firstinspires.ftc.teamcode.config.RobotConfig;
 import org.firstinspires.ftc.teamcode.safety.SafetyKit;
-import org.firstinspires.ftc.teamcode.trajectory.FtcTrajectoryAssets;
+import org.firstinspires.ftc.LyonLib.FTC.trajectory.FtcTrajectoryAssets;
 
 import java.io.IOException;
 import java.util.ArrayList;

@@ -1,7 +1,7 @@
 /*******************************************************************************
  *
  * File        : OTOS.java (v1.0)
- * Project     : Robo'Lyon FTC base - teamcode (robot-specific code)
+ * Library     : LyonLib (RBL) - FTC edition (depends on the FTC SDK)
  * Description : SparkFun OTOS optical sensor wrapper (monitor / optional fusion partner): offsets,
  *               angular and linear scalars written with read-back, pose reading.
  *
@@ -11,7 +11,7 @@
  * Github      : https://github.com/Team5553-RoboLyon
  *
  *******************************************************************************/
-package org.firstinspires.ftc.teamcode.subsystems.localization;
+package org.firstinspires.ftc.LyonLib.FTC.localization;
 
 import com.qualcomm.hardware.sparkfun.SparkFunOTOS;
 import com.qualcomm.robotcore.hardware.HardwareMap;

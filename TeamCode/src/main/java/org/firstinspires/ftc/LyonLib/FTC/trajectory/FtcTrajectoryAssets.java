@@ -1,7 +1,7 @@
 /*******************************************************************************
  *
  * File        : FtcTrajectoryAssets.java (v1.0)
- * Project     : Robo'Lyon FTC base - teamcode (robot-specific code)
+ * Library     : LyonLib (RBL) - FTC edition (depends on the FTC SDK)
  * Description : Loads PathPlanner FTC exports and .auto files from the APK assets (or the /sdcard
  *               fallback) and refuses stale exports (CRC).
  *
@@ -11,7 +11,7 @@
  * Github      : https://github.com/Team5553-RoboLyon
  *
  *******************************************************************************/
-package org.firstinspires.ftc.teamcode.trajectory;
+package org.firstinspires.ftc.LyonLib.FTC.trajectory;
 
 import android.content.res.AssetManager;
 

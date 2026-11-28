@@ -1,7 +1,7 @@
 /*******************************************************************************
  *
  * File        : DriveTelemetry.java (v1.0)
- * Project     : Robo'Lyon FTC base - teamcode (robot-specific code)
+ * Library     : LyonLib (RBL) - FIRST edition (pure Java 8, no FTC SDK dependency)
  * Description : Decides WHAT the drivetrain logs (keys precomputed, no string building per loop).
  *
  * Authors     : Robo'Lyon (AKA), 2026
@@ -10,7 +10,7 @@
  * Github      : https://github.com/Team5553-RoboLyon
  *
  *******************************************************************************/
-package org.firstinspires.ftc.teamcode.subsystems.drivetrain;
+package org.firstinspires.ftc.LyonLib.FIRST.drive;
 
 import org.firstinspires.ftc.LyonLib.FIRST.drive.DriveIO;
 import org.firstinspires.ftc.LyonLib.FIRST.drive.WheelIO;

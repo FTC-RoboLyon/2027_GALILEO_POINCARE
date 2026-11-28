@@ -1,7 +1,7 @@
 /*******************************************************************************
  *
  * File        : OdometryWithPinpoint.java (v1.0)
- * Project     : Robo'Lyon FTC base - teamcode (robot-specific code)
+ * Library     : LyonLib (RBL) - FTC edition (depends on the FTC SDK)
  * Description : Dead-wheel odometry on the goBILDA Pinpoint: raw pod counts + Pinpoint IMU heading,
  *               integrated IN SOFTWARE with the calibrated pod geometry (scales, offsets, mounting angles).
  *
@@ -11,7 +11,7 @@
  * Github      : https://github.com/Team5553-RoboLyon
  *
  *******************************************************************************/
-package org.firstinspires.ftc.teamcode.subsystems.localization;
+package org.firstinspires.ftc.LyonLib.FTC.localization;
 
 
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;

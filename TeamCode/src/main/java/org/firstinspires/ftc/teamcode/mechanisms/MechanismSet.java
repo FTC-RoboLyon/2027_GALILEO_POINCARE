@@ -13,6 +13,7 @@
  ******************************************************************************/
 package org.firstinspires.ftc.teamcode.mechanisms;
 
+
 import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
@@ -35,6 +36,7 @@ public final class MechanismSet
     private final String[] lastError;
     private final boolean[] enabled;
 
+    /** Creates (Mechanisms.create()) and initializes every mechanism of the robot (robot still). */
     public MechanismSet(HardwareMap hw, RobotConfig cfg, RealtimeLogger log)
     {
         this.log = log;
@@ -82,6 +84,16 @@ public final class MechanismSet
     }
 
     public int count() { return list.size(); }
+
+    /** Status line of every enabled mechanism that has one (for the telemetry). */
+    public List<String> statusLines()
+    {
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++)
+            if (enabled[i])
+                try { String s = list.get(i).status(); if (s != null) out.add(s); } catch (RuntimeException e) { fail(i, "status", e); }
+        return out;
+    }
 
     private void fail(int i, String where, RuntimeException e)
     {

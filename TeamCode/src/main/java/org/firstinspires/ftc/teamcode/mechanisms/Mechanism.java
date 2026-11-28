@@ -53,4 +53,7 @@ public interface Mechanism
     default void teleop(Gamepad driver, Gamepad operator) {}
 
     void stop();
+
+    /** One short line for the Driver Station (e.g. "Shooter 2950/3000 rpm"), or null. Default: nothing. */
+    default String status() { return null; }
 }
