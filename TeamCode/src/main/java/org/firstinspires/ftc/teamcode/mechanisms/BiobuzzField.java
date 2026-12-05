@@ -42,8 +42,8 @@ public final class BiobuzzField
      *  Robot (18 in. max, so centre 0.229 m from the wall) against its alliance wall, facing into the field. Blue =
      *  red turned 180 deg around the field centre (x, y -> -x, -y), as the field is (gardens in opposite corners).
      *  Measure your real spot and write it here. */
-    public static final double[] START_RED = {-0.914, 1.600, -90.0};
-    public static final double[] START_BLUE = {0.914, -1.600, 90.0};
+    public static final double[] START_RED = {-1.600, -0.913, 0.0};
+    public static final double[] START_BLUE = {1.600, 0.913, 180.0};
 
     /** Start pose of the selected alliance (field frame, radians). */
     public static Pose2d startPose()
