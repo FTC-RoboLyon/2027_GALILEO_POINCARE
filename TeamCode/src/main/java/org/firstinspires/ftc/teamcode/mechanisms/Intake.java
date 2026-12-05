@@ -63,14 +63,38 @@ public final class Intake implements Mechanism
     public void teleop(Gamepad driver, Gamepad operator)
     {
         power = driver.left_bumper ? POWER : driver.right_bumper ? -POWER : operator.dpad_up ? -POWER : 0;
+
+        // if(driver.left_bumper)
+        // {
+        //    power= POWER;
+        // }
+        // else
+        // {
+        //     if(driver.right_bumper)
+        //     {
+        //         power= -POWER;
+        //     }
+        //     else
+        //     {
+        //         if(operator.dpad_up)
+        //         {
+        //             power = -POWER;
+        //         }
+        //         else 
+        //         {
+        //             power = 0;
+        //         }
+        //     }
+        // }
     }
 
     @Override
     public void periodic(double now)
     {
-        double assist = Shooter.intakeRequest(now);
-        shooterFeed = assist != 0;
-        out = shooterFeed ? assist : power;
+        // double assist = Shooter.intakeRequest(now);
+        // shooterFeed = assist != 0;
+        // out = shooterFeed ? assist : power;
+        out =  power;
         motor.setPower(out);
         log.log("Mech/Intake/Power", out);
         log.log("Mech/Intake/Driver", power);
