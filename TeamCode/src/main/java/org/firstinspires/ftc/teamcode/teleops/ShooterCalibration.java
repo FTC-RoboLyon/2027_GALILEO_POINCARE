@@ -30,7 +30,8 @@ import java.util.Locale;
  *       spread of the error over the last second.</li>
  *   <li>Square (x): RECOVERY test. Wheel at the target; feed balls ONE BY ONE with D-pad up (hold it until the ball
  *       is out). Per ball: dip depth, recovery time (back inside 2 %), delay press -> ball. Triangle (y) ends it.</li>
- *   <li>Triangle (y) outside a test: team gains (33 / 21) &lt;-&gt; computed gains.</li>
+ *   <li>Triangle (y) outside a test: cycles the gains MATCH MODEL (default: P 23, I 0, kF of the Shooter feedforward
+ *       at the target and the battery) -&gt; team (33 / 21) -&gt; computed (after the max speed test).</li>
  *   <li>D-pad right / left: target +/- 100 RPM. Right / left bumper: kP x / : 1.5. D-pad up (outside a test): I on
  *       (= P / 10) / off. Computed gains only (run the max speed test first).</li>
  * </ul>
@@ -67,7 +68,11 @@ public class ShooterCalibration extends LinearOpMode
     private double targetRpm = 3000;
     private double maxV = 0;                     // ticks/s
     private double calcP = 0, calcI = 0, calcF = 0;
-    private boolean useCalc = false;
+    /** Gains used by the tests: 0 = team (33 / 21), 1 = computed by the max speed test, 2 = MATCH model (P 23, I 0, kF
+     *  from Shooter.feedforwardF at the target and the battery, as in the match code). Triangle cycles. */
+    private int gainMode = 2;
+    private static final String[] MODE_NAMES = {"equipe", "calcules", "MODELE match"};
+    private double modelF = 0;
     private double feederCmd = 0;
     private boolean inDipLog = false;
     private double lastShow = 0;
@@ -136,7 +141,12 @@ public class ShooterCalibration extends LinearOpMode
                 else
                 {
                     ran = false;
-                    if (y && !py) { useCalc = !useCalc && calcF > 0; log.event("Calib", "gains : " + gains()); }
+                    if (y && !py)
+                    {
+                        gainMode = (gainMode + 1) % 3;
+                        if (gainMode == 1 && calcF <= 0) gainMode = 2;   // computed gains need the max speed test
+                        log.event("Calib", "gains : " + gains());
+                    }
                 }
                 boolean up = gamepad1.dpad_up;
                 if (ran) pup = true;   // a D-pad up still held at the end of a test (feeder) must not toggle I
@@ -184,10 +194,10 @@ public class ShooterCalibration extends LinearOpMode
         log.log("Calib/Feeder", feederCmd);
         log.log("Calib/Intake", intakeCmd);
         log.log("Calib/InDip", inDipLog);
-        log.log("Calib/kP", useCalc ? calcP : TEAM_P);
-        log.log("Calib/kI", useCalc ? calcI : 0);
-        log.log("Calib/kF", useCalc ? calcF : TEAM_F);
-        log.log("Calib/UseCalcGains", useCalc);
+        log.log("Calib/kP", curP());
+        log.log("Calib/kI", curI());
+        log.log("Calib/kF", curF());
+        log.logInt("Calib/GainMode", gainMode);
         GeneralTelemetry.logMatch(log, GeneralTelemetry.MatchPhase.TELEOP, vc.getVoltage());
         GeneralTelemetry.logGamepad(log, "Gamepad1", gamepad1);
         return v;
@@ -232,7 +242,7 @@ public class ShooterCalibration extends LinearOpMode
         calcF = 32767.0 / maxV;
         calcP = calcF / 10.0;
         calcI = calcP / 10.0;
-        useCalc = true;
+        gainMode = 1;
         resMax = String.format(Locale.ROOT,
                 "maxV %.0f ticks/s = %.0f tr/min (batterie %.2f V)%n   -> F %.2f  P %.2f  I %.3f  (equipe : P %.0f F %.0f)%n   cible %.0f tr/min = %.0f %% du max",
                 maxV, maxV * 60 / TPR, v0, calcF, calcP, calcI, TEAM_P, TEAM_F, targetRpm, 100 * targetTicks() / maxV);
@@ -375,8 +385,8 @@ public class ShooterCalibration extends LinearOpMode
     private void startVelocity()
     {
         motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        if (useCalc) motor.setVelocityPIDFCoefficients(calcP, calcI, 0, calcF);
-        else motor.setVelocityPIDFCoefficients(TEAM_P, 0, 0, TEAM_F);
+        modelF = Shooter.feedforwardF(targetTicks(), vc.getVoltage());
+        motor.setVelocityPIDFCoefficients(curP(), curI(), 0, curF());
         motor.setVelocity(targetTicks());
     }
 
@@ -390,8 +400,20 @@ public class ShooterCalibration extends LinearOpMode
 
     private String gains()
     {
-        return useCalc ? String.format(Locale.ROOT, "P %.2f I %.3f F %.2f", calcP, calcI, calcF)
-                : String.format(Locale.ROOT, "equipe P %.0f F %.0f", TEAM_P, TEAM_F);
+        if (gainMode == 1) return String.format(Locale.ROOT, "P %.2f I %.3f F %.2f", calcP, calcI, calcF);
+        if (gainMode == 2) return String.format(Locale.ROOT, "MODELE P %.0f I 0 F %.2f (cible, batterie)", MODEL_P,
+                Shooter.feedforwardF(targetTicks(), vc.getVoltage()));
+        return String.format(Locale.ROOT, "equipe P %.0f F %.0f", TEAM_P, TEAM_F);
+    }
+
+    private static final double MODEL_P = 23;
+    private double curP() { return gainMode == 1 ? calcP : gainMode == 2 ? MODEL_P : TEAM_P; }
+    private double curI() { return gainMode == 1 ? calcI : 0; }
+    private double curF()
+    {
+        if (gainMode == 1) return calcF;
+        if (gainMode == 2) return modelF > 0 ? modelF : Shooter.feedforwardF(targetTicks(), vc.getVoltage());
+        return TEAM_F;
     }
 
     private static String fmt(double v) { return String.format(Locale.ROOT, "%.2f", v); }
