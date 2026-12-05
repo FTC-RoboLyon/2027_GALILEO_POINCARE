@@ -15,6 +15,11 @@ import org.firstinspires.ftc.LyonLib.FIRST.trajectory.SequenceRunner;
  *
  * <p>Driver (gamepad 1): L1 = take in, R1 = push out, otherwise stopped. Autonomous named commands:
  * "IntakeOn" (rollers in, finishes at once and keeps running), "IntakeOff".</p>
+ *
+ * <p>Shooter feed: whenever the shooter's feeder runs (auto fire L2, D-pad up / down, autonomous "Tir"), the intake
+ * gets the same command as the feeder ({@link Shooter#intakeFor}), with PRIORITY over L1 / R1 and the named commands:
+ * the intake never fights the feeder. Otherwise L1 / R1 and the named commands work as before. No wiring is needed
+ * in Mechanisms.java, and the list order does not matter (at most one loop of delay).</p>
  */
 public final class Intake implements Mechanism
 {
@@ -26,6 +31,8 @@ public final class Intake implements Mechanism
     private DcMotor motor;
     private RealtimeLogger log;
     private double power = 0;
+    private double out = 0;                                // power actually sent
+    private boolean shooterFeed = false;
 
     @Override public String name() { return "Intake"; }
 
@@ -35,6 +42,7 @@ public final class Intake implements Mechanism
         this.log = log;
         motor = hw.get(DcMotor.class, MOTOR);
         motor.setDirection(DcMotor.Direction.FORWARD);
+        motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);   // plain power, as in the calibration bench
         motor.setPower(0);
         NamedActions.register("IntakeOn", () -> instant("IntakeOn", POWER));
         NamedActions.register("IntakeOff", () -> instant("IntakeOff", 0));
@@ -60,11 +68,20 @@ public final class Intake implements Mechanism
     @Override
     public void periodic(double now)
     {
-        motor.setPower(power);
-        log.log("Mech/Intake/Power", power);
+        double assist = Shooter.intakeRequest(now);
+        shooterFeed = assist != 0;
+        out = shooterFeed ? assist : power;
+        motor.setPower(out);
+        log.log("Mech/Intake/Power", out);
+        log.log("Mech/Intake/Driver", power);
+        log.log("Mech/Intake/ShooterFeed", shooterFeed);
     }
 
-    @Override public void stop() { motor.setPower(0); }
+    @Override public void stop() { motor.setPower(0); out = 0; }
 
-    @Override public String status() { return power > 0 ? "Intake : ENTREE" : power < 0 ? "Intake : SORTIE" : null; }
+    @Override public String status()
+    {
+        if (shooterFeed) return "Intake : suit le feeder (tir)";
+        return power > 0 ? "Intake : ENTREE" : power < 0 ? "Intake : SORTIE" : null;
+    }
 }
