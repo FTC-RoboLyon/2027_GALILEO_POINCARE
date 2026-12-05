@@ -225,14 +225,14 @@ public final class Shooter implements Mechanism
     public void teleop(Gamepad driver, Gamepad operator)
     {
         if (yBtn.rising(driver.y)) { keepSpinning = !keepSpinning; log.event("Mech", "Shooter : maintien " + (keepSpinning ? "ON" : "OFF")); }
-        boolean fire = driver.left_trigger > 0.5;
-        spin = fire || driver.right_trigger > 0.5 || keepSpinning;
+        boolean fire = operator.left_trigger > 0.5;
+        spin = fire || operator.right_trigger > 0.5 || keepSpinning;
         autoFeed = fire;
         forceFeed = false;
-        manualFeed = driver.dpad_up;
-        manualReverse = !manualFeed && driver.dpad_down;
-        if (trimUp.rising(driver.dpad_right)) setTrim(trim + TRIM_STEP);
-        if (trimDown.rising(driver.dpad_left)) setTrim(trim - TRIM_STEP);
+        manualFeed = operator.dpad_up;
+        manualReverse = !manualFeed && operator.dpad_down;
+//        if (trimUp.rising(operator.dpad_right)) setTrim(trim + TRIM_STEP);
+//        if (trimDown.rising(operator.dpad_left)) setTrim(trim - TRIM_STEP);
     }
 
     private void setTrim(double t)

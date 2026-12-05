@@ -44,7 +44,7 @@ public final class Intake implements Mechanism
         motor.setDirection(DcMotor.Direction.FORWARD);
         motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);   // plain power, as in the calibration bench
         motor.setPower(0);
-        NamedActions.register("IntakeOn", () -> instant("IntakeOn", POWER));
+        NamedActions.register("IntakeOn", () -> instant("IntakeOn", -POWER));
         NamedActions.register("IntakeOff", () -> instant("IntakeOff", 0));
     }
 
@@ -62,7 +62,7 @@ public final class Intake implements Mechanism
     @Override
     public void teleop(Gamepad driver, Gamepad operator)
     {
-        power = driver.left_bumper ? POWER : driver.right_bumper ? -POWER : 0;
+        power = driver.left_bumper ? POWER : driver.right_bumper ? -POWER : operator.dpad_up ? -POWER : 0;
     }
 
     @Override
