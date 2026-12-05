@@ -38,6 +38,8 @@ import org.firstinspires.ftc.LyonLib.FIRST.utils.EdgeDetector;
 import org.firstinspires.ftc.LyonLib.FTC.localization.OTOS;
 import org.firstinspires.ftc.LyonLib.FTC.hardware.HubBulkCache;
 import org.firstinspires.ftc.teamcode.mechanisms.MechanismSet;
+import org.firstinspires.ftc.teamcode.mechanisms.RobotPose;
+import org.firstinspires.ftc.teamcode.mechanisms.BiobuzzField;
 
 import org.firstinspires.ftc.LyonLib.FTC.localization.OdometryWithPinpoint;
 import org.firstinspires.ftc.teamcode.subsystems.drivetrain.DrivetrainSubsystem;
@@ -136,10 +138,16 @@ public class MecanumTeleOp extends LinearOpMode {
                 + (odo.IsYawScalarWritten() ? " (ecrit depuis la configuration)" : " (usine, non ecrit)") + " ; " + odo.GetDeviceInfo());
         // G2: at INIT, D-pad left/right = rotate the driver's "forward" direction by 90 deg
         EdgeDetector eL = new EdgeDetector(), eR = new EdgeDetector();
+        EdgeDetector eRed = new EdgeDetector(), eBlue = new EdgeDetector(); // BIOBUZZ: alliance colour
         while (opModeInInit())
         {
             if (eL.rising(gamepad1.dpad_left)) drive.setDriverForward(wrapRad(drive.getDriverForward() + Math.PI / 2));
             if (eR.rising(gamepad1.dpad_right)) drive.setDriverForward(wrapRad(drive.getDriverForward() - Math.PI / 2));
+            // BIOBUZZ: alliance colour (shooter target, start pose): Circle/B = red, Square/X = blue
+            if (eRed.rising(gamepad1.b)) BiobuzzField.setAlliance(BiobuzzField.Alliance.RED);
+            if (eBlue.rising(gamepad1.x)) BiobuzzField.setAlliance(BiobuzzField.Alliance.BLUE);
+            telemetry.addLine("COULEUR : " + (BiobuzzField.alliance() == BiobuzzField.Alliance.RED ? "ROUGE" : "BLEU")
+                    + "   (Rond/B = rouge, Carre/X = bleu)");
             telemetry.addLine("Pinpoint READY a l'init : " + odo.WasReadyAfterInit());
             // C1: problems are displayed, the TeleOp always runs
             if (odo.GetInitWarning() != null) telemetry.addLine("! " + odo.GetInitWarning());
@@ -147,13 +155,24 @@ public class MecanumTeleOp extends LinearOpMode {
             if (cfg.useClosedLoop && !cfg.hasMotorEncoders) telemetry.addLine("! boucle fermee sans encodeurs : BOUCLE OUVERTE forcee");
             for (String w : mech.problems()) telemetry.addLine("! " + w);
             telemetry.addLine(handed != null ? "Pose reprise de l'autonome : " + fmtPose(handed)
-                    : "Pas de pose d'autonome : le robot part de (0,0,0), avant pilote = avant du robot");
+                    : "Pas de pose d'autonome : depart a la position initiale " + fmtPose(BiobuzzField.startPose())
+                    + ", avant pilote = avant du robot au depart");
             telemetry.addLine(String.format(java.util.Locale.ROOT, "Avant pilote = cap terrain %.0f deg (D-pad gauche/droite : +-90)", Math.toDegrees(drive.getDriverForward())));
             telemetry.addLine("En match : CREATE maintenu 0,5 s = l'avant pilote devient l'avant actuel du robot");
             telemetry.addLine("Mecanum ready - press PLAY");
             telemetry.update();
             sleep(50);
         }
+        // BIOBUZZ: without an autonomous pose, the robot starts at the start pose of its colour (BiobuzzField), in the
+        // field frame of the shooter; driver forward = robot forward at the start, as before.
+        if (handed == null)
+        {
+            Pose2d sp = BiobuzzField.startPose();
+            drive.resetPose(sp);
+            drive.setDriverForward(wrapRad(sp.headingRadians + drive.getDriverForward())); // keeps the D-pad +-90 of INIT
+            logger.event("TeleOp", "position initiale " + BiobuzzField.alliance() + " : " + fmtPose(sp));
+        }
+        logger.event("TeleOp", "couleur " + BiobuzzField.alliance());
         logger.event("TeleOp", String.format(java.util.Locale.ROOT, "avant pilote = cap terrain %.1f deg", Math.toDegrees(drive.getDriverForward())));
         long backSinceNs = -1;
 
@@ -170,6 +189,7 @@ public class MecanumTeleOp extends LinearOpMode {
                 bulk.clear(); // T3b: MANDATORY in MANUAL mode, once per loop
 
                 drive.periodic(); // updates the fused pose and drives the wheels
+                RobotPose.publish(drive.getCurrentPose()); // shooter: distance to the goal
                 // G2: BACK (SHARE) held 0.5 s: driver forward = current robot heading (robot turned with its back to the driver)
                 if (gamepad1.back)
                 {
