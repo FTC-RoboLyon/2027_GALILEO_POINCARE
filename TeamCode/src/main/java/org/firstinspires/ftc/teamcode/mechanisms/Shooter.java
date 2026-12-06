@@ -254,7 +254,7 @@ public final class Shooter implements Mechanism
             double c = Math.cos(p.headingRadians), sn = Math.sin(p.headingRadians);
             double sx = p.xMeters + c * SHOOTER_OFFSET_X_M - sn * SHOOTER_OFFSET_Y_M;
             double sy = p.yMeters + sn * SHOOTER_OFFSET_X_M + c * SHOOTER_OFFSET_Y_M;
-            boolean rear = BiobuzzField.rearSide(sx, sideKnown ? rearCell : sx > 0);
+            boolean rear = sideKnown ? BiobuzzField.rearSide(sx, rearCell) : BiobuzzField.rearHalf(sx);
             if (sideKnown && rear != rearCell) log.event("Mech", "Shooter : cible = cellule " + (rear ? "FOND" : "PUBLIC"));
             rearCell = rear;
             sideKnown = true;

@@ -210,6 +210,7 @@ public class MecanumTeleOp extends LinearOpMode {
 
                 GeneralTelemetry.logMatch(logger, GeneralTelemetry.MatchPhase.TELEOP, vc.getVoltage());
                 GeneralTelemetry.logGamepad(logger, "Gamepad1", gamepad1);
+                GeneralTelemetry.logGamepad(logger, "Gamepad2", gamepad2); // operator: shooter, intake
 
                 // Pinpoint / OTOS / fused poses: logged by the localizer itself (single owner)
                 Pose2d pp = odo.GetLastEstimatedPos();
