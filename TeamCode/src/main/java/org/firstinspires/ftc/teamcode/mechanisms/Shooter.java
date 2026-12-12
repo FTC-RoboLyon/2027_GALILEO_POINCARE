@@ -123,7 +123,7 @@ public final class Shooter implements Mechanism
     // Two levers, both adjustable here:
     /** Feeder (and intake) power scale while the wheel is spinning: slower feed = more time between the balls of a
      *  volley for the wheel to recover. 1 = as before (default: the boost alone keeps balls 2 and 3 within 1 % in the
-     *  simulation). Second lever if needed: 0.7, then 0.5, checking that the balls still feed. [H] */
+     *  simulation). 0.7 stalled the feeder on 11/12/2026: keep 1.0. */
     public static final double FIRE_FEED_SCALE = 1.0;
     /** Volley boost: while feeding and for BOOST_HOLD_S after, the code drives the wheel itself: FULL power as soon as
      *  the speed is BOOST_BAND below the target, the feedforward power otherwise (never braking). The hub velocity
@@ -194,14 +194,17 @@ public final class Shooter implements Mechanism
     private double volleyDistance = Double.NaN;
     private int volleys = 0;
 
-    private final EdgeDetector yBtn = new EdgeDetector(), trimUp = new EdgeDetector(), trimDown = new EdgeDetector();
-    private final EdgeDetector boostBtn = new EdgeDetector(), scaleBtn = new EdgeDetector();
-    /** Session settings, changed on gamepad 2 without rebuilding: Triangle = boost on/off, Square = feed scale. */
-    private boolean boostEnabled = VOLLEY_BOOST;
-    private static final double[] SCALES = {1.0, 0.7, 0.5};
-    private int scaleIndex = 0;
-    private double feedScaleSetting = FIRE_FEED_SCALE;
+    private final EdgeDetector yBtn = new EdgeDetector();
+    /** Boost and feed scale are fixed by the code in match (12/12/2026): no gamepad button changes them. */
+    private final boolean boostEnabled = VOLLEY_BOOST;
+    private final double feedScaleSetting = FIRE_FEED_SCALE;
     private double lastVolleyDrop = Double.NaN;
+    /** Operator rumble when the wheel becomes ready to fire (gate opens): one 200 ms pulse, at most every
+     *  READY_RUMBLE_MIN_S. Gamepads without rumble (e.g. Logitech F310) ignore it. */
+    public static final int READY_RUMBLE_MS = 200;
+    public static final double READY_RUMBLE_MIN_S = 0.5;
+    private boolean wasReady = false;
+    private double lastRumble = -1;
 
     @Override public String name() { return "Shooter"; }
 
@@ -263,26 +266,23 @@ public final class Shooter implements Mechanism
     @Override
     public void teleop(Gamepad driver, Gamepad operator)
     {
-        if (yBtn.rising(driver.y)) { keepSpinning = !keepSpinning; log.event("Mech", "Shooter : maintien " + (keepSpinning ? "ON" : "OFF")); }
-        // operator Triangle: volley boost on / off; operator Square: feed speed 1.0 -> 0.7 -> 0.5 -> 1.0 (tests 11/12)
-        if (boostBtn.rising(operator.y)) { boostEnabled = !boostEnabled; log.event("Mech", "Shooter : boost " + (boostEnabled ? "ON" : "OFF")); }
-        if (scaleBtn.rising(operator.x))
+        // haptic: the operator feels when the wheel reaches its target (fire gate opens), so he can feed
+        double tNow = System.nanoTime() * 1e-9;
+        boolean readyNow = gateOpen && target > 0;
+        if (readyNow && !wasReady && (lastRumble < 0 || tNow - lastRumble >= READY_RUMBLE_MIN_S))
         {
-            scaleIndex = (scaleIndex + 1) % SCALES.length;
-            feedScaleSetting = SCALES[scaleIndex];
-            log.event("Mech", String.format(Locale.ROOT, "Shooter : vitesse feeder x%.1f", feedScaleSetting));
+            operator.rumble(1.0, 1.0, READY_RUMBLE_MS);
+            lastRumble = tNow;
         }
+        wasReady = readyNow;
+        if (yBtn.rising(driver.y)) { keepSpinning = !keepSpinning; log.event("Mech", "Shooter : maintien " + (keepSpinning ? "ON" : "OFF")); }
         boolean fire = operator.left_trigger > 0.5;
         spin = fire || operator.right_trigger > 0.5 || keepSpinning;
         autoFeed = fire;
         forceFeed = false;
         manualFeed = operator.dpad_up;
         manualReverse = !manualFeed && operator.dpad_down;
-        // operator L1 HELD + D-pad right / left: correction +/- 50 RPM on top of the table. Without L1 the D-pad sides do
-        // nothing: on 11/12 every correction came from the thumb sliding off D-pad down (feeder reverse), 8 times.
-        boolean trimArmed = operator.left_bumper && !operator.dpad_up && !operator.dpad_down;
-        if (trimUp.rising(trimArmed && operator.dpad_right)) setTrim(trim + TRIM_STEP);
-        if (trimDown.rising(trimArmed && operator.dpad_left)) setTrim(trim - TRIM_STEP);
+        // No speed correction in match (12/12/2026): the speed comes from the distance table only, trim stays 0.
     }
 
     /** Aim at the other cell of our HIVE when it is this much closer to the shooter's direction (deg), back to the
@@ -294,12 +294,6 @@ public final class Shooter implements Mechanism
     private static double bearingErrDeg(double[] cell, double sx, double sy, double h)
     {
         return Math.toDegrees(wrap(Math.atan2(cell[1] - sy, cell[0] - sx) - h));
-    }
-
-    private void setTrim(double t)
-    {
-        trim = Math.max(-TRIM_MAX, Math.min(TRIM_MAX, t));
-        log.event("Mech", String.format(Locale.ROOT, "Shooter : correction %+.0f tr/min", trim));
     }
 
     // ------------------------------------------------------------------ loop
