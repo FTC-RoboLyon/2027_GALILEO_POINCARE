@@ -51,9 +51,8 @@ public final class BiobuzzField
     /** Robot back (touching the audience wall at the start) to robot centre, the odometry reference (m): 22 cm,
      *  measured on 12/12/2026. */
     public static final double ROBOT_BACK_TO_CENTER_M = 0.220;
-    /** Robot centre to the inside face of the BLUE side wall at the blue start (m), robot touching the FLOWER.
-     *  0.916 = the value of the 3.6575 m field (1.829 - 0.913): it assumes the FLOWER is at the same distance from
-     *  the side wall. MEASURE IT on the competition field and write it here. */
+    /** Robot centre to the inside face of the BLUE side wall at the blue start (m), robot touching the FLOWER:
+     *  87.5 cm, measured on the competition field on 12/12/2026. */
     public static final double START_BLUE_SIDE_WALL_TO_CENTER_M = 0.875;
 
     /** TeleOp start pose of the robot centre when the autonomous did not hand one over: {X (m), Y (m), heading (deg)},
@@ -61,7 +60,7 @@ public final class BiobuzzField
      *  RED: the same spot turned 180 deg around the field centre (the field is point-symmetric). */
     public static final double[] START_BLUE = {
             FIELD_HALF_M - ROBOT_BACK_TO_CENTER_M,             // 1.770 - 0.220 = 1.550
-            FIELD_HALF_M - START_BLUE_SIDE_WALL_TO_CENTER_M,   // 1.770 - 0.916 = 0.854
+            FIELD_HALF_M - START_BLUE_SIDE_WALL_TO_CENTER_M,   // 1.770 - 0.875 = 0.895
             180.0};
     public static final double[] START_RED = {-START_BLUE[0], -START_BLUE[1], 0.0};
 

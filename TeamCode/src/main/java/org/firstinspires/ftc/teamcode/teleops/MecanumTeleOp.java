@@ -54,7 +54,8 @@ import org.firstinspires.ftc.teamcode.subsystems.drivetrain.DrivetrainSubsystem;
  *
  * <p>Loop order (LinearOpMode): bulk cache clear -&gt; drivetrain periodic (localizer update, then command) -&gt;
  * logging -&gt; telemetry at 10 Hz -&gt; flush. Field-centric "forward" = driverForward: taken from the autonomous end
- * pose if recent, adjustable at INIT (D-pad) and re-zeroed in match by holding BACK 0.5 s.</p>
+ * pose if recent, else from the start pose seen by the driver (no INIT adjustment), re-zeroed in match by holding BACK
+ * 0.5 s.</p>
  *
  */
 @TeleOp(name = "Mecanum TeleOp", group = "drive")
@@ -136,13 +137,9 @@ public class MecanumTeleOp extends LinearOpMode {
         logger.log("Odometry/Pinpoint/DeviceInfo", odo.GetDeviceInfo());
         logger.event("Pinpoint", "yawScalar lu avant init " + odo.GetYawScalarBefore() + ", en vigueur " + odo.GetYawScalarInEffect()
                 + (odo.IsYawScalarWritten() ? " (ecrit depuis la configuration)" : " (usine, non ecrit)") + " ; " + odo.GetDeviceInfo());
-        // G2: at INIT, D-pad left/right = rotate the driver's "forward" direction by 90 deg
-        EdgeDetector eL = new EdgeDetector(), eR = new EdgeDetector();
         EdgeDetector eRed = new EdgeDetector(), eBlue = new EdgeDetector(); // BIOBUZZ: alliance colour
         while (opModeInInit())
         {
-            if (eL.rising(gamepad1.dpad_left)) drive.setDriverForward(wrapRad(drive.getDriverForward() + Math.PI / 2));
-            if (eR.rising(gamepad1.dpad_right)) drive.setDriverForward(wrapRad(drive.getDriverForward() - Math.PI / 2));
             // BIOBUZZ: alliance colour (shooter target, start pose): Circle/B = red, Square/X = blue
             if (eRed.rising(gamepad1.b)) BiobuzzField.setAlliance(BiobuzzField.Alliance.RED);
             if (eBlue.rising(gamepad1.x)) BiobuzzField.setAlliance(BiobuzzField.Alliance.BLUE);
@@ -156,8 +153,10 @@ public class MecanumTeleOp extends LinearOpMode {
             for (String w : mech.problems()) telemetry.addLine("! " + w);
             telemetry.addLine(handed != null ? "Pose reprise de l'autonome : " + fmtPose(handed)
                     : "Pas de pose d'autonome : depart a la position initiale " + fmtPose(BiobuzzField.startPose())
-                    + ", avant pilote = avant du robot au depart");
-            telemetry.addLine(String.format(java.util.Locale.ROOT, "Avant pilote = cap terrain %.0f deg (D-pad gauche/droite : +-90)", Math.toDegrees(drive.getDriverForward())));
+                    + ", avant pilote = vue du pilote (robot a -90 deg)");
+            double fwdAtStart = handed != null ? drive.getDriverForward()
+                    : BiobuzzField.startPose().headingRadians - Math.toRadians(BiobuzzField.DRIVER_VIEW_ROBOT_START_DEG);
+            telemetry.addLine(String.format(java.util.Locale.ROOT, "Avant pilote au Start = cap terrain %.0f deg", Math.toDegrees(wrapRad(fwdAtStart))));
             telemetry.addLine("En match : CREATE maintenu 0,5 s = l'avant pilote devient l'avant actuel du robot");
             telemetry.addLine("Mecanum ready - press PLAY");
             telemetry.update();
@@ -171,7 +170,7 @@ public class MecanumTeleOp extends LinearOpMode {
             Pose2d sp = BiobuzzField.startPose();
             drive.resetPose(sp);
             double driverFwd = sp.headingRadians - Math.toRadians(BiobuzzField.DRIVER_VIEW_ROBOT_START_DEG);
-            drive.setDriverForward(wrapRad(driverFwd + drive.getDriverForward())); // keeps the D-pad +-90 of INIT
+            drive.setDriverForward(wrapRad(driverFwd));
             logger.event("TeleOp", "position initiale " + BiobuzzField.alliance() + " : " + fmtPose(sp));
         }
         logger.event("TeleOp", "couleur " + BiobuzzField.alliance());
