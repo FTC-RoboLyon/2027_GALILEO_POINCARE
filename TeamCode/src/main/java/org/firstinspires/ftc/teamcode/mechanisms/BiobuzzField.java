@@ -54,7 +54,7 @@ public final class BiobuzzField
     /** Robot centre to the inside face of the BLUE side wall at the blue start (m), robot touching the FLOWER.
      *  0.916 = the value of the 3.6575 m field (1.829 - 0.913): it assumes the FLOWER is at the same distance from
      *  the side wall. MEASURE IT on the competition field and write it here. */
-    public static final double START_BLUE_SIDE_WALL_TO_CENTER_M = 0.916;
+    public static final double START_BLUE_SIDE_WALL_TO_CENTER_M = 0.875;
 
     /** TeleOp start pose of the robot centre when the autonomous did not hand one over: {X (m), Y (m), heading (deg)},
      *  FTC frame. BLUE: back against the audience wall, blue half, touching the FLOWER, facing the rear.
