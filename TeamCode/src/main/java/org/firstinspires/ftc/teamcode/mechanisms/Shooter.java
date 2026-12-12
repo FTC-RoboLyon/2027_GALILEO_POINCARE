@@ -116,6 +116,32 @@ public final class Shooter implements Mechanism
     public static final double INTAKE_FEED_POWER = -1.0;
     /** Anti-pinch: the feeder keeps pushing this long after the gate closes, so no ball stays half-engaged (s). */
     public static final double FEED_COMMIT_S = 0.12;
+
+    // ------------------------------------------------------------------ volleys (2-3 balls per push, 09/12/2026)
+    // The geometry lets 2 to 3 balls through per push, about 0.1 s apart: on 09/12 each push dropped the wheel by
+    // 10 to 19 % (one ball on the bench: 4.9 %), so the 2nd and 3rd balls left 5 to 15 % slower and fell short.
+    // Two levers, both adjustable here:
+    /** Feeder (and intake) power scale while the wheel is spinning: slower feed = more time between the balls of a
+     *  volley for the wheel to recover. 1 = as before (default: the boost alone keeps balls 2 and 3 within 1 % in the
+     *  simulation). Second lever if needed: 0.7, then 0.5, checking that the balls still feed. [H] */
+    public static final double FIRE_FEED_SCALE = 1.0;
+    /** Volley boost: while feeding and for BOOST_HOLD_S after, the code drives the wheel itself: FULL power as soon as
+     *  the speed is BOOST_BAND below the target, the feedforward power otherwise (never braking). The hub velocity
+     *  loop (P 23) only adds about 5 % power for a 5 % drop: recovery took 0.45 s, longer than the gap between balls.
+     *  false = hub velocity loop only, as before. [H] */
+    public static final boolean VOLLEY_BOOST = true;
+    public static final double BOOST_BAND = 0.02, BOOST_HOLD_S = 0.5;
+
+    /** Feed scale used now (read by the Intake for its D-pad up feed): FIRE_FEED_SCALE while the wheel spins, else 1. */
+    private static volatile double feedScaleNow = 1.0;
+    public static double feedScale() { return feedScaleNow; }
+
+    /** Feedforward output (fraction of full power) to hold a target (ticks/s) at a battery voltage, from the model. */
+    public static double feedforwardPower(double ticks, double volts)
+    {
+        double v = volts > 6 ? volts : FF_VREF;
+        return Math.min(1.0, (FF_KV * ticks + FF_KS) / 32767.0 * FF_VREF / v);
+    }
     /** Autonomous "Tir": max wait for the wheel, then feed duration (s). */
     public static final double SPINUP_MAX_S = 2.0, FEED_S = 1.5;
 
@@ -162,8 +188,20 @@ public final class Shooter implements Mechanism
     private boolean dipArmed = false;
     private double baseRpm = 0, countTarget = 0, rearmSince = -1, lastPeriodic = -1;
     private double feedPower = 0, commitUntil = -1;
+    // volley boost and statistics
+    private boolean ownControl = false, boosting = false, inVolley = false;
+    private double volleyUntil = -1, ownPower = Double.NaN, volleyStartRpm = 0, volleyMinRpm = 0, volleyTarget = 0;
+    private double volleyDistance = Double.NaN;
+    private int volleys = 0;
 
     private final EdgeDetector yBtn = new EdgeDetector(), trimUp = new EdgeDetector(), trimDown = new EdgeDetector();
+    private final EdgeDetector boostBtn = new EdgeDetector(), scaleBtn = new EdgeDetector();
+    /** Session settings, changed on gamepad 2 without rebuilding: Triangle = boost on/off, Square = feed scale. */
+    private boolean boostEnabled = VOLLEY_BOOST;
+    private static final double[] SCALES = {1.0, 0.7, 0.5};
+    private int scaleIndex = 0;
+    private double feedScaleSetting = FIRE_FEED_SCALE;
+    private double lastVolleyDrop = Double.NaN;
 
     @Override public String name() { return "Shooter"; }
 
@@ -171,6 +209,7 @@ public final class Shooter implements Mechanism
     public void init(HardwareMap hw, RobotConfig cfg, RealtimeLogger log)
     {
         linkIntake = 0; linkTime = -1;   // nothing left from a previous OpMode
+        feedScaleNow = 1.0;
         RobotPose.clear();
         this.log = log;
         battery = new VoltageCompensator(hw, 12.0, 0.1, 0.2);   // 10 Hz, filtered
@@ -225,14 +264,36 @@ public final class Shooter implements Mechanism
     public void teleop(Gamepad driver, Gamepad operator)
     {
         if (yBtn.rising(driver.y)) { keepSpinning = !keepSpinning; log.event("Mech", "Shooter : maintien " + (keepSpinning ? "ON" : "OFF")); }
+        // operator Triangle: volley boost on / off; operator Square: feed speed 1.0 -> 0.7 -> 0.5 -> 1.0 (tests 11/12)
+        if (boostBtn.rising(operator.y)) { boostEnabled = !boostEnabled; log.event("Mech", "Shooter : boost " + (boostEnabled ? "ON" : "OFF")); }
+        if (scaleBtn.rising(operator.x))
+        {
+            scaleIndex = (scaleIndex + 1) % SCALES.length;
+            feedScaleSetting = SCALES[scaleIndex];
+            log.event("Mech", String.format(Locale.ROOT, "Shooter : vitesse feeder x%.1f", feedScaleSetting));
+        }
         boolean fire = operator.left_trigger > 0.5;
         spin = fire || operator.right_trigger > 0.5 || keepSpinning;
         autoFeed = fire;
         forceFeed = false;
         manualFeed = operator.dpad_up;
         manualReverse = !manualFeed && operator.dpad_down;
-//        if (trimUp.rising(operator.dpad_right)) setTrim(trim + TRIM_STEP);
-//        if (trimDown.rising(operator.dpad_left)) setTrim(trim - TRIM_STEP);
+        // operator L1 HELD + D-pad right / left: correction +/- 50 RPM on top of the table. Without L1 the D-pad sides do
+        // nothing: on 11/12 every correction came from the thumb sliding off D-pad down (feeder reverse), 8 times.
+        boolean trimArmed = operator.left_bumper && !operator.dpad_up && !operator.dpad_down;
+        if (trimUp.rising(trimArmed && operator.dpad_right)) setTrim(trim + TRIM_STEP);
+        if (trimDown.rising(trimArmed && operator.dpad_left)) setTrim(trim - TRIM_STEP);
+    }
+
+    /** Aim at the other cell of our HIVE when it is this much closer to the shooter's direction (deg), back to the
+     *  own-half cell when the margin falls below CELL_KEEP_DEG. */
+    public static final double CELL_SWITCH_DEG = 10.0, CELL_KEEP_DEG = 5.0;
+    private boolean ownRear = false, otherCell = false;
+
+    /** Signed angle (deg) between the shooter direction {@code h} and the bearing from (sx, sy) to {@code cell}. */
+    private static double bearingErrDeg(double[] cell, double sx, double sy, double h)
+    {
+        return Math.toDegrees(wrap(Math.atan2(cell[1] - sy, cell[0] - sx) - h));
     }
 
     private void setTrim(double t)
@@ -246,7 +307,7 @@ public final class Shooter implements Mechanism
     @Override
     public void periodic(double now)
     {
-        // 1. Shooter centre, target cell (our colour, our half of the field), distance and aim
+        // 1. Shooter centre, target cell (our colour; own half, unless the shooter clearly points at the other cell)
         Pose2d p = RobotPose.latest(POSE_MAX_AGE_S);
         poseOk = p != null;
         if (poseOk)
@@ -254,7 +315,16 @@ public final class Shooter implements Mechanism
             double c = Math.cos(p.headingRadians), sn = Math.sin(p.headingRadians);
             double sx = p.xMeters + c * SHOOTER_OFFSET_X_M - sn * SHOOTER_OFFSET_Y_M;
             double sy = p.yMeters + sn * SHOOTER_OFFSET_X_M + c * SHOOTER_OFFSET_Y_M;
-            boolean rear = sideKnown ? BiobuzzField.rearSide(sx, rearCell) : BiobuzzField.rearHalf(sx);
+            // Target: the cell of our half of the field (hysteresis 0.10 m), unless the shooter points CLEARLY at the
+            // other cell (CELL_SWITCH_DEG closer in bearing; released below CELL_KEEP_DEG). On 11/12 the drivers shot
+            // from the rear half at the audience cell (it was up): the side rule alone computed 1.03 m instead of about
+            // 1.38 m. When both cells are in line with the shooter, the bearings are alike and the own-half cell stays.
+            ownRear = sideKnown ? BiobuzzField.rearSide(sx, ownRear) : BiobuzzField.rearHalf(sx);
+            double h = p.headingRadians + SHOOTER_HEADING_OFFSET_RAD;
+            double eOwn = Math.abs(bearingErrDeg(BiobuzzField.cell(ownRear), sx, sy, h));
+            double eOther = Math.abs(bearingErrDeg(BiobuzzField.cell(!ownRear), sx, sy, h));
+            otherCell = otherCell ? eOther < eOwn - CELL_KEEP_DEG : eOther < eOwn - CELL_SWITCH_DEG;
+            boolean rear = otherCell ? !ownRear : ownRear;
             if (sideKnown && rear != rearCell) log.event("Mech", "Shooter : cible = cellule " + (rear ? "FOND" : "PUBLIC"));
             rearCell = rear;
             sideKnown = true;
@@ -273,9 +343,31 @@ public final class Shooter implements Mechanism
         double wanted = Math.round((rpmForDistance(d) + trim) / RPM_STEP) * RPM_STEP;
         target = spin ? Math.max(0, Math.min(MAX_RPM, wanted)) : 0;
 
-        // 3. Wheel command (feedforward re-sent on a large target change or a battery change)
-        if (target > 0)
+        // 3. Wheel command. Volley in progress (feeding, or less than BOOST_HOLD_S after): our own control, full power
+        //    below the band, feedforward otherwise. Else: hub velocity loop (feedforward re-sent on a large target change
+        //    or a battery change).
+        rpm = motor.getVelocity() * 60.0 / TICKS_PER_REV;
+        if (now >= ffCheckAt) { volts = battery.getVoltage(); ffCheckAt = now + FF_CHECK_S; }
+        boolean boostNow = boostEnabled && target > 0 && now < volleyUntil;
+        if (boostNow)
         {
+            if (!ownControl)
+            {
+                motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+                ownControl = true;
+                velocityMode = false;
+                sentTicks = Double.NaN;
+                ownPower = Double.NaN;
+            }
+            double ticks = target * TICKS_PER_REV / 60.0;
+            boosting = rpm < target * (1 - BOOST_BAND);
+            double pw = boosting ? 1.0 : feedforwardPower(ticks, volts);
+            if (pw != ownPower) { motor.setPower(pw); ownPower = pw; }
+        }
+        else if (target > 0)
+        {
+            boosting = false;
+            if (ownControl) { ownControl = false; velocityMode = false; }   // back to the hub loop just below
             if (!velocityMode)
             {
                 motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
@@ -283,7 +375,6 @@ public final class Shooter implements Mechanism
                 velocityMode = true;
             }
             double ticks = target * TICKS_PER_REV / 60.0;
-            if (now >= ffCheckAt) { volts = battery.getVoltage(); ffCheckAt = now + FF_CHECK_S; }
             if (Double.isNaN(kFSentTicks) || Math.abs(ticks - kFSentTicks) > FF_RESEND_RPM * TICKS_PER_REV / 60.0
                     || Math.abs(volts - kFSentVolts) > FF_RESEND_FRAC * kFSentVolts)
             {
@@ -294,10 +385,9 @@ public final class Shooter implements Mechanism
             }
             if (ticks != sentTicks) { motor.setVelocity(ticks); sentTicks = ticks; }
         }
-        else if (velocityMode) coast();
+        else { boosting = false; if (velocityMode || ownControl) coast(); }
 
-        // 4. Measurement and fire gate (hysteresis)
-        rpm = motor.getVelocity() * 60.0 / TICKS_PER_REV;
+        // 4. Fire gate (hysteresis)
         double err = target > 0 ? (rpm - target) / target : 0;   // > 0 = too fast
         if (target <= 0) { gateOpen = false; inTolSince = -1; }
         else if (gateOpen) { if (Math.abs(err) > TOL_OUT) { gateOpen = false; inTolSince = -1; } }
@@ -315,11 +405,37 @@ public final class Shooter implements Mechanism
         boolean allowed = autoFeed && (gateOpen || forceFeed);
         if (allowed) commitUntil = now + FEED_COMMIT_S;
         boolean autoRun = autoFeed && (allowed || now < commitUntil);
-        if (manualFeed) feedPower = FEED_POWER;
+        double scale = target > 0 ? feedScaleSetting : 1.0;   // slower feed while firing, full power to clear
+        feedScaleNow = scale;
+        if (manualFeed) feedPower = FEED_POWER * scale;
         else if (manualReverse) feedPower = -FEED_POWER;
-        else if (autoRun) feedPower = FEED_POWER;
+        else if (autoRun) feedPower = FEED_POWER * scale;
         else feedPower = 0;
         feeder.setPower(feedPower);
+
+        // 7. Volley: starts with a forward feed while the wheel spins, ends BOOST_HOLD_S after the feed stops.
+        //    Logged: speed at the start, lowest speed, drop in % (one ball on the bench: about 5 %).
+        boolean feedingFwd = target > 0 && feedPower * FEED_POWER > 0;
+        if (feedingFwd)
+        {
+            if (!inVolley) { inVolley = true; volleyStartRpm = rpm; volleyMinRpm = rpm; volleyTarget = target; volleyDistance = lastDistance; }
+            volleyUntil = now + BOOST_HOLD_S;
+        }
+        if (inVolley)
+        {
+            volleyMinRpm = Math.min(volleyMinRpm, rpm);
+            if (now >= volleyUntil || target <= 0)
+            {
+                inVolley = false;
+                volleys++;
+                double dropPct = 100.0 * (volleyStartRpm - volleyMinRpm) / Math.max(volleyTarget, 1);
+                log.log("Mech/Shooter/VolleyDropPct", dropPct);
+                log.event("Mech", String.format(Locale.ROOT, "Shooter : volee %d, distance %.2f m, cible %.0f (corr %+.0f), depart %.0f, min %.0f (-%.1f %%)%s",
+                        volleys, volleyDistance, volleyTarget, trim, volleyStartRpm, volleyMinRpm, dropPct,
+                        (boostEnabled ? ", boost ON" : ", boost OFF") + String.format(Locale.ROOT, ", feeder x%.1f", feedScaleSetting)));
+                lastVolleyDrop = dropPct;
+            }
+        }
         linkIntake = intakeFor(feedPower);
         linkTime = now;
 
@@ -341,6 +457,11 @@ public final class Shooter implements Mechanism
         log.log("Mech/Shooter/Shots", shots);
         log.log("Mech/Shooter/kF", kF);
         log.log("Mech/Shooter/BatteryV", volts);
+        log.log("Mech/Shooter/Boost", boosting);
+        log.log("Mech/Shooter/OwnControl", ownControl);
+        log.log("Mech/Shooter/InVolley", inVolley);
+        log.log("Mech/Shooter/FeedScale", scale);
+        log.log("Mech/Shooter/BoostEnabled", boostEnabled);
     }
 
     private void countShots(double now)
@@ -373,6 +494,8 @@ public final class Shooter implements Mechanism
         motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         motor.setPower(0);
         velocityMode = false;
+        ownControl = false;
+        ownPower = Double.NaN;
         sentTicks = Double.NaN;
     }
 
@@ -388,7 +511,7 @@ public final class Shooter implements Mechanism
     /** Balls counted since init (wheel speed drops). */
     public int shots() { return shots; }
 
-    @Override public void stop() { feeder.setPower(0); linkIntake = 0; linkTime = -1; coast(); }
+    @Override public void stop() { feeder.setPower(0); linkIntake = 0; linkTime = -1; feedScaleNow = 1.0; coast(); }
 
     private static String colour() { return BiobuzzField.alliance() == BiobuzzField.Alliance.RED ? "ROUGE" : "BLEU"; }
 
@@ -409,8 +532,10 @@ public final class Shooter implements Mechanism
         if (!Double.isNaN(aimErrDeg))
             aim = Math.abs(aimErrDeg) < AIM_OK_DEG ? " | vise OK"
                     : String.format(Locale.ROOT, " | vise : tourne %.0f deg a %s", Math.abs(aimErrDeg), aimErrDeg > 0 ? "gauche" : "droite");
-        return String.format(Locale.ROOT, "Shooter %s | %s %.0f/%.0f tr/min%s%s | tirs %d | %.2f V",
+        return String.format(Locale.ROOT, "Shooter %s | %s %.0f/%.0f tr/min%s%s | %.2f V",
                 where, state, rpm, target, trim != 0 ? String.format(Locale.ROOT, " (corr %+.0f)", trim) : "",
-                keepSpinning ? " [maintien]" : "", shots, volts) + aim;
+                keepSpinning ? " [maintien]" : "", volts) + aim
+                + String.format(Locale.ROOT, "\nBoost %s | feeder x%.1f | volee %d%s", boostEnabled ? "ON" : "OFF", feedScaleSetting, volleys,
+                        Double.isNaN(lastVolleyDrop) ? "" : String.format(Locale.ROOT, " : chute %.1f %%", lastVolleyDrop));
     }
 }

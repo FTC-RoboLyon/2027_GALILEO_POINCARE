@@ -62,7 +62,8 @@ public final class Intake implements Mechanism
     @Override
     public void teleop(Gamepad driver, Gamepad operator)
     {
-        power = driver.left_bumper ? POWER : driver.right_bumper ? -POWER : operator.dpad_up ? -POWER : 0;
+        // operator D-pad up feeds the shooter: same scale as the feeder (slower while the wheel spins, Shooter.FIRE_FEED_SCALE)
+        power = driver.left_bumper ? POWER : driver.right_bumper ? -POWER : operator.dpad_up ? -POWER * Shooter.feedScale() : 0;
 
         // if(driver.left_bumper)
         // {
