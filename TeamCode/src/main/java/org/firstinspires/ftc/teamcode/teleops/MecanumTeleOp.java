@@ -164,12 +164,14 @@ public class MecanumTeleOp extends LinearOpMode {
             sleep(50);
         }
         // BIOBUZZ: without an autonomous pose, the robot starts at the start pose of its colour (BiobuzzField), in the
-        // field frame of the shooter; driver forward = robot forward at the start, as before.
+        // field frame of the shooter. Driver forward = the driver's own forward: the robot is at
+        // DRIVER_VIEW_ROBOT_START_DEG (-90 deg) in the driver's view, so driver forward = robot start heading + 90 deg.
         if (handed == null)
         {
             Pose2d sp = BiobuzzField.startPose();
             drive.resetPose(sp);
-            drive.setDriverForward(wrapRad(sp.headingRadians + drive.getDriverForward())); // keeps the D-pad +-90 of INIT
+            double driverFwd = sp.headingRadians - Math.toRadians(BiobuzzField.DRIVER_VIEW_ROBOT_START_DEG);
+            drive.setDriverForward(wrapRad(driverFwd + drive.getDriverForward())); // keeps the D-pad +-90 of INIT
             logger.event("TeleOp", "position initiale " + BiobuzzField.alliance() + " : " + fmtPose(sp));
         }
         logger.event("TeleOp", "couleur " + BiobuzzField.alliance());

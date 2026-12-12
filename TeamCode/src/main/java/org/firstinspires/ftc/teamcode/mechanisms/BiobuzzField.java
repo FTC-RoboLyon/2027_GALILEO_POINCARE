@@ -16,7 +16,8 @@ import org.firstinspires.ftc.LyonLib.FIRST.kinematics.Pose2d;
  *   <li>+Y = away from the red wall = towards the BLUE wall;</li>
  *   <li>heading 0 = facing +X (the audience), counter-clockwise positive seen from above (same as the odometry).</li>
  * </ul>
- * Field: 3.6575 m inside the walls (manual 9.2): walls at X, Y = +/- 1.829 m.
+ * Field: the competition field measures 3.54 m inside the walls (12/12/2026; the manual says 3.6575 m), centre
+ * unchanged: walls at X, Y = +/- {@link #FIELD_HALF_M}. The HIVE cells are placed from the centre and do not move.
  *
  * <h2>HIVE cells (estimates from the manual text)</h2>
  * <ul>
@@ -45,13 +46,29 @@ public final class BiobuzzField
     public static void setAlliance(Alliance a) { if (a != null) alliance = a; }
 
     // ------------------------------------------------------------------ start pose (EDIT HERE, FTC frame)
+    /** Half of the inside size of the competition field (m): 3.54 m measured on 12/12/2026, centre unchanged. */
+    public static final double FIELD_HALF_M = 1.770;
+    /** Robot back (touching the audience wall at the start) to robot centre, the odometry reference (m): 22 cm,
+     *  measured on 12/12/2026. */
+    public static final double ROBOT_BACK_TO_CENTER_M = 0.220;
+    /** Robot centre to the inside face of the BLUE side wall at the blue start (m), robot touching the FLOWER.
+     *  0.916 = the value of the 3.6575 m field (1.829 - 0.913): it assumes the FLOWER is at the same distance from
+     *  the side wall. MEASURE IT on the competition field and write it here. */
+    public static final double START_BLUE_SIDE_WALL_TO_CENTER_M = 0.916;
+
     /** TeleOp start pose of the robot centre when the autonomous did not hand one over: {X (m), Y (m), heading (deg)},
-     *  FTC frame. Robot 18 in. max, so its centre is 0.229 m from the wall it touches.
-     *  BLUE: against the audience wall, blue half, facing the rear (simulation view of 06/12/2026).
-     *  RED: the same spot turned 180 deg around the field centre (the field is point-symmetric: gardens in opposite
-     *  corners) -> against the rear wall, red half, facing the audience. TO CHECK on your real red start. */
-    public static final double[] START_RED = {-1.600, -0.913, 0.0};
-    public static final double[] START_BLUE = {1.600, 0.913, 180.0};
+     *  FTC frame. BLUE: back against the audience wall, blue half, touching the FLOWER, facing the rear.
+     *  RED: the same spot turned 180 deg around the field centre (the field is point-symmetric). */
+    public static final double[] START_BLUE = {
+            FIELD_HALF_M - ROBOT_BACK_TO_CENTER_M,             // 1.770 - 0.220 = 1.550
+            FIELD_HALF_M - START_BLUE_SIDE_WALL_TO_CENTER_M,   // 1.770 - 0.916 = 0.854
+            180.0};
+    public static final double[] START_RED = {-START_BLUE[0], -START_BLUE[1], 0.0};
+
+    /** Robot heading at the start AS SEEN BY ITS DRIVER (deg, counter-clockwise +): -90 = the robot points to the
+     *  driver's right. Field-oriented driving uses it so that "stick forward" = away from the driver, for both
+     *  colours (the driver stands at his alliance wall, the robot faces the rear or the audience). */
+    public static final double DRIVER_VIEW_ROBOT_START_DEG = -90.0;
 
     /** Start pose of the selected alliance (FTC frame, radians). */
     public static Pose2d startPose()
