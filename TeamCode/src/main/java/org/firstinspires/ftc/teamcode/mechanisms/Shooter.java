@@ -105,8 +105,32 @@ public final class Shooter implements Mechanism
     }
 
     // ------------------------------------------------------------------ fire gate, shot counter, feeder
-    /** Fire allowed when |error| <= TOL_IN for SETTLE_S; refused again beyond TOL_OUT. */
+    /** Fire allowed when |error| <= TOL_IN for SETTLE_S; refused again beyond TOL_OUT. Above the target, also
+     *  {@link #tolHigh}. */
     public static final double TOL_IN = 0.03, TOL_OUT = 0.05, SETTLE_S = 0.08;
+    /** Gate ABOVE the target (19/12/2026). On 12/12/2026 the wheel was fed while still slowing down after the robot
+     *  had come closer (+2.5 to +4 %): at about 1 m the table is flat (50 rpm for 25 cm), so these balls flew 15 to
+     *  60 cm too long. Above the target the gate now uses the speed averaged over RPM_FILTER_S (the hub reads in
+     *  steps of about 43 rpm) and allows at most RANGE_TOL_HIGH_M of extra range at the local table slope, kept
+     *  between TOL_HIGH_MIN (measurement resolution) and TOL_IN (old gate). Below the target nothing changes. */
+    public static final double RPM_FILTER_S = 0.1, RANGE_TOL_HIGH_M = 0.10, TOL_HIGH_MIN = 0.015;
+
+    /** Table slope (rpm per metre) at a distance; the end segments are extended beyond the table. */
+    public static double tableSlope(double distanceM)
+    {
+        double[][] t = DISTANCE_TABLE;
+        int i = 1;
+        while (i < t.length - 1 && distanceM > t[i][0]) i++;
+        return (t[i][1] - t[i - 1][1]) / (t[i][0] - t[i - 1][0]);
+    }
+
+    /** Largest speed error ABOVE the target (fraction) that opens the gate at this distance and target. */
+    public static double tolHigh(double distanceM, double targetRpm)
+    {
+        if (!(targetRpm > 0) || Double.isNaN(distanceM)) return TOL_IN;
+        double frac = RANGE_TOL_HIGH_M * Math.max(0.0, tableSlope(distanceM)) / targetRpm;
+        return Math.max(TOL_HIGH_MIN, Math.min(TOL_IN, frac));
+    }
     /** A drop of DIP below the wheel's speed between balls = one ball (counter, log only). */
     public static final double DIP = 0.035;
     private static final double BASE_TAU_S = 0.3, REARM_FRAC = 0.75, REARM_S = 0.1;
@@ -184,6 +208,7 @@ public final class Shooter implements Mechanism
     // gate, counter, feeder
     private boolean gateOpen = false;
     private double inTolSince = -1;
+    private double rpmFiltered = 0, lastGateT = -1, tolHighNow = TOL_IN;
     private int shots = 0;
     private boolean dipArmed = false;
     private double baseRpm = 0, countTarget = 0, rearmSince = -1, lastPeriodic = -1;
@@ -383,11 +408,19 @@ public final class Shooter implements Mechanism
         }
         else { boosting = false; if (velocityMode || ownControl) coast(); }
 
-        // 4. Fire gate (hysteresis)
+        // 4. Fire gate (hysteresis). Below the target: raw speed, as before. Above: also the averaged speed must stay
+        //    under tolHigh() (opening) / tolHigh() + (TOL_OUT - TOL_IN) (closing). Never looser than the old gate.
+        double gdt = lastGateT < 0 ? 0 : Math.max(0.0, now - lastGateT);
+        lastGateT = now;
+        rpmFiltered = target > 0 && gdt > 0 ? rpmFiltered + (rpm - rpmFiltered) * Math.min(1.0, gdt / RPM_FILTER_S) : rpm;
         double err = target > 0 ? (rpm - target) / target : 0;   // > 0 = too fast
+        double errF = target > 0 ? (rpmFiltered - target) / target : 0;
+        tolHighNow = tolHigh(d, target);
+        boolean inBand = Math.abs(err) <= TOL_IN && errF <= tolHighNow;
+        boolean outBand = Math.abs(err) > TOL_OUT || errF > tolHighNow + (TOL_OUT - TOL_IN);
         if (target <= 0) { gateOpen = false; inTolSince = -1; }
-        else if (gateOpen) { if (Math.abs(err) > TOL_OUT) { gateOpen = false; inTolSince = -1; } }
-        else if (Math.abs(err) <= TOL_IN)
+        else if (gateOpen) { if (outBand) { gateOpen = false; inTolSince = -1; } }
+        else if (inBand)
         {
             if (inTolSince < 0) inTolSince = now;
             if (now - inTolSince >= SETTLE_S) gateOpen = true;
@@ -446,6 +479,8 @@ public final class Shooter implements Mechanism
         log.log("Mech/Shooter/TargetRpm", target);
         log.log("Mech/Shooter/Rpm", rpm);
         log.log("Mech/Shooter/ErrPct", err * 100.0);
+        log.log("Mech/Shooter/RpmFiltered", rpmFiltered);
+        log.log("Mech/Shooter/TolHighPct", tolHighNow * 100.0);
         log.log("Mech/Shooter/Ready", gateOpen);
         log.log("Mech/Shooter/AutoFeed", autoFeed);
         log.log("Mech/Shooter/Feeder", feedPower);
