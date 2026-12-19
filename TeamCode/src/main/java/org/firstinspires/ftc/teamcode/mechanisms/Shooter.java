@@ -314,7 +314,9 @@ public final class Shooter implements Mechanism
             // from the rear half at the audience cell (it was up): the side rule alone computed 1.03 m instead of about
             // 1.38 m. When both cells are in line with the shooter, the bearings are alike and the own-half cell stays.
             ownRear = sideKnown ? BiobuzzField.rearSide(sx, ownRear) : BiobuzzField.rearHalf(sx);
-            double h = p.headingRadians + SHOOTER_HEADING_OFFSET_RAD;
+            // 12/12/2026: the shooter is on the turret (axis = shooter centre): its heading = robot + turret angle
+            // (0 while the turret is not calibrated). The shooter centre does not move.
+            double h = p.headingRadians + SHOOTER_HEADING_OFFSET_RAD + Turret.shooterAngleRad();
             double eOwn = Math.abs(bearingErrDeg(BiobuzzField.cell(ownRear), sx, sy, h));
             double eOther = Math.abs(bearingErrDeg(BiobuzzField.cell(!ownRear), sx, sy, h));
             otherCell = otherCell ? eOther < eOwn - CELL_KEEP_DEG : eOther < eOwn - CELL_SWITCH_DEG;
@@ -328,7 +330,7 @@ public final class Shooter implements Mechanism
             double dx = cellX - sx, dy = cellY - sy;
             distance = Math.hypot(dx, dy);
             lastDistance = distance;
-            aimErrDeg = Math.toDegrees(wrap(Math.atan2(dy, dx) - p.headingRadians - SHOOTER_HEADING_OFFSET_RAD));
+            aimErrDeg = Math.toDegrees(wrap(Math.atan2(dy, dx) - h));
         }
         else { distance = Double.NaN; aimErrDeg = Double.NaN; }
 
