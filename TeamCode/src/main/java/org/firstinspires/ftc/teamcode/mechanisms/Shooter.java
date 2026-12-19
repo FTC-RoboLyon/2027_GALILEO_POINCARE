@@ -105,8 +105,32 @@ public final class Shooter implements Mechanism
     }
 
     // ------------------------------------------------------------------ fire gate, shot counter, feeder
-    /** Fire allowed when |error| <= TOL_IN for SETTLE_S; refused again beyond TOL_OUT. */
+    /** Fire allowed when |error| <= TOL_IN for SETTLE_S; refused again beyond TOL_OUT. Above the target, also
+     *  {@link #tolHigh}. */
     public static final double TOL_IN = 0.03, TOL_OUT = 0.05, SETTLE_S = 0.08;
+    /** Gate ABOVE the target (19/12/2026). On 12/12/2026 the wheel was fed while still slowing down after the robot
+     *  had come closer (+2.5 to +4 %): at about 1 m the table is flat (50 rpm for 25 cm), so these balls flew 15 to
+     *  60 cm too long. Above the target the gate now uses the speed averaged over RPM_FILTER_S (the hub reads in
+     *  steps of about 43 rpm) and allows at most RANGE_TOL_HIGH_M of extra range at the local table slope, kept
+     *  between TOL_HIGH_MIN (measurement resolution) and TOL_IN (old gate). Below the target nothing changes. */
+    public static final double RPM_FILTER_S = 0.1, RANGE_TOL_HIGH_M = 0.10, TOL_HIGH_MIN = 0.015;
+
+    /** Table slope (rpm per metre) at a distance; the end segments are extended beyond the table. */
+    public static double tableSlope(double distanceM)
+    {
+        double[][] t = DISTANCE_TABLE;
+        int i = 1;
+        while (i < t.length - 1 && distanceM > t[i][0]) i++;
+        return (t[i][1] - t[i - 1][1]) / (t[i][0] - t[i - 1][0]);
+    }
+
+    /** Largest speed error ABOVE the target (fraction) that opens the gate at this distance and target. */
+    public static double tolHigh(double distanceM, double targetRpm)
+    {
+        if (!(targetRpm > 0) || Double.isNaN(distanceM)) return TOL_IN;
+        double frac = RANGE_TOL_HIGH_M * Math.max(0.0, tableSlope(distanceM)) / targetRpm;
+        return Math.max(TOL_HIGH_MIN, Math.min(TOL_IN, frac));
+    }
     /** A drop of DIP below the wheel's speed between balls = one ball (counter, log only). */
     public static final double DIP = 0.035;
     private static final double BASE_TAU_S = 0.3, REARM_FRAC = 0.75, REARM_S = 0.1;
@@ -123,7 +147,7 @@ public final class Shooter implements Mechanism
     // Two levers, both adjustable here:
     /** Feeder (and intake) power scale while the wheel is spinning: slower feed = more time between the balls of a
      *  volley for the wheel to recover. 1 = as before (default: the boost alone keeps balls 2 and 3 within 1 % in the
-     *  simulation). Second lever if needed: 0.7, then 0.5, checking that the balls still feed. [H] */
+     *  simulation). 0.7 stalled the feeder on 11/12/2026: keep 1.0. */
     public static final double FIRE_FEED_SCALE = 1.0;
     /** Volley boost: while feeding and for BOOST_HOLD_S after, the code drives the wheel itself: FULL power as soon as
      *  the speed is BOOST_BAND below the target, the feedforward power otherwise (never braking). The hub velocity
@@ -184,6 +208,7 @@ public final class Shooter implements Mechanism
     // gate, counter, feeder
     private boolean gateOpen = false;
     private double inTolSince = -1;
+    private double rpmFiltered = 0, lastGateT = -1, tolHighNow = TOL_IN;
     private int shots = 0;
     private boolean dipArmed = false;
     private double baseRpm = 0, countTarget = 0, rearmSince = -1, lastPeriodic = -1;
@@ -194,14 +219,17 @@ public final class Shooter implements Mechanism
     private double volleyDistance = Double.NaN;
     private int volleys = 0;
 
-    private final EdgeDetector yBtn = new EdgeDetector(), trimUp = new EdgeDetector(), trimDown = new EdgeDetector();
-    private final EdgeDetector boostBtn = new EdgeDetector(), scaleBtn = new EdgeDetector();
-    /** Session settings, changed on gamepad 2 without rebuilding: Triangle = boost on/off, Square = feed scale. */
-    private boolean boostEnabled = VOLLEY_BOOST;
-    private static final double[] SCALES = {1.0, 0.7, 0.5};
-    private int scaleIndex = 0;
-    private double feedScaleSetting = FIRE_FEED_SCALE;
+    private final EdgeDetector yBtn = new EdgeDetector();
+    /** Boost and feed scale are fixed by the code in match (12/12/2026): no gamepad button changes them. */
+    private final boolean boostEnabled = VOLLEY_BOOST;
+    private final double feedScaleSetting = FIRE_FEED_SCALE;
     private double lastVolleyDrop = Double.NaN;
+    /** Operator rumble when the wheel becomes ready to fire (gate opens): one 200 ms pulse, at most every
+     *  READY_RUMBLE_MIN_S. Gamepads without rumble (e.g. Logitech F310) ignore it. */
+    public static final int READY_RUMBLE_MS = 200;
+    public static final double READY_RUMBLE_MIN_S = 0.5;
+    private boolean wasReady = false;
+    private double lastRumble = -1;
 
     @Override public String name() { return "Shooter"; }
 
@@ -263,26 +291,23 @@ public final class Shooter implements Mechanism
     @Override
     public void teleop(Gamepad driver, Gamepad operator)
     {
-        if (yBtn.rising(driver.y)) { keepSpinning = !keepSpinning; log.event("Mech", "Shooter : maintien " + (keepSpinning ? "ON" : "OFF")); }
-        // operator Triangle: volley boost on / off; operator Square: feed speed 1.0 -> 0.7 -> 0.5 -> 1.0 (tests 11/12)
-        if (boostBtn.rising(operator.y)) { boostEnabled = !boostEnabled; log.event("Mech", "Shooter : boost " + (boostEnabled ? "ON" : "OFF")); }
-        if (scaleBtn.rising(operator.x))
+        // haptic: the operator feels when the wheel reaches its target (fire gate opens), so he can feed
+        double tNow = System.nanoTime() * 1e-9;
+        boolean readyNow = gateOpen && target > 0;
+        if (readyNow && !wasReady && (lastRumble < 0 || tNow - lastRumble >= READY_RUMBLE_MIN_S))
         {
-            scaleIndex = (scaleIndex + 1) % SCALES.length;
-            feedScaleSetting = SCALES[scaleIndex];
-            log.event("Mech", String.format(Locale.ROOT, "Shooter : vitesse feeder x%.1f", feedScaleSetting));
+            operator.rumble(1.0, 1.0, READY_RUMBLE_MS);
+            lastRumble = tNow;
         }
+        wasReady = readyNow;
+        if (yBtn.rising(driver.y)) { keepSpinning = !keepSpinning; log.event("Mech", "Shooter : maintien " + (keepSpinning ? "ON" : "OFF")); }
         boolean fire = operator.left_trigger > 0.5;
         spin = fire || operator.right_trigger > 0.5 || keepSpinning;
         autoFeed = fire;
         forceFeed = false;
         manualFeed = operator.dpad_up;
         manualReverse = !manualFeed && operator.dpad_down;
-        // operator L1 HELD + D-pad right / left: correction +/- 50 RPM on top of the table. Without L1 the D-pad sides do
-        // nothing: on 11/12 every correction came from the thumb sliding off D-pad down (feeder reverse), 8 times.
-        boolean trimArmed = operator.left_bumper && !operator.dpad_up && !operator.dpad_down;
-        if (trimUp.rising(trimArmed && operator.dpad_right)) setTrim(trim + TRIM_STEP);
-        if (trimDown.rising(trimArmed && operator.dpad_left)) setTrim(trim - TRIM_STEP);
+        // No speed correction in match (12/12/2026): the speed comes from the distance table only, trim stays 0.
     }
 
     /** Aim at the other cell of our HIVE when it is this much closer to the shooter's direction (deg), back to the
@@ -294,12 +319,6 @@ public final class Shooter implements Mechanism
     private static double bearingErrDeg(double[] cell, double sx, double sy, double h)
     {
         return Math.toDegrees(wrap(Math.atan2(cell[1] - sy, cell[0] - sx) - h));
-    }
-
-    private void setTrim(double t)
-    {
-        trim = Math.max(-TRIM_MAX, Math.min(TRIM_MAX, t));
-        log.event("Mech", String.format(Locale.ROOT, "Shooter : correction %+.0f tr/min", trim));
     }
 
     // ------------------------------------------------------------------ loop
@@ -320,7 +339,9 @@ public final class Shooter implements Mechanism
             // from the rear half at the audience cell (it was up): the side rule alone computed 1.03 m instead of about
             // 1.38 m. When both cells are in line with the shooter, the bearings are alike and the own-half cell stays.
             ownRear = sideKnown ? BiobuzzField.rearSide(sx, ownRear) : BiobuzzField.rearHalf(sx);
-            double h = p.headingRadians + SHOOTER_HEADING_OFFSET_RAD;
+            // 12/12/2026: the shooter is on the turret (axis = shooter centre): its heading = robot + turret angle
+            // (0 while the turret is not calibrated). The shooter centre does not move.
+            double h = p.headingRadians + SHOOTER_HEADING_OFFSET_RAD + Turret.shooterAngleRad();
             double eOwn = Math.abs(bearingErrDeg(BiobuzzField.cell(ownRear), sx, sy, h));
             double eOther = Math.abs(bearingErrDeg(BiobuzzField.cell(!ownRear), sx, sy, h));
             otherCell = otherCell ? eOther < eOwn - CELL_KEEP_DEG : eOther < eOwn - CELL_SWITCH_DEG;
@@ -334,7 +355,7 @@ public final class Shooter implements Mechanism
             double dx = cellX - sx, dy = cellY - sy;
             distance = Math.hypot(dx, dy);
             lastDistance = distance;
-            aimErrDeg = Math.toDegrees(wrap(Math.atan2(dy, dx) - p.headingRadians - SHOOTER_HEADING_OFFSET_RAD));
+            aimErrDeg = Math.toDegrees(wrap(Math.atan2(dy, dx) - h));
         }
         else { distance = Double.NaN; aimErrDeg = Double.NaN; }
 
@@ -387,11 +408,19 @@ public final class Shooter implements Mechanism
         }
         else { boosting = false; if (velocityMode || ownControl) coast(); }
 
-        // 4. Fire gate (hysteresis)
+        // 4. Fire gate (hysteresis). Below the target: raw speed, as before. Above: also the averaged speed must stay
+        //    under tolHigh() (opening) / tolHigh() + (TOL_OUT - TOL_IN) (closing). Never looser than the old gate.
+        double gdt = lastGateT < 0 ? 0 : Math.max(0.0, now - lastGateT);
+        lastGateT = now;
+        rpmFiltered = target > 0 && gdt > 0 ? rpmFiltered + (rpm - rpmFiltered) * Math.min(1.0, gdt / RPM_FILTER_S) : rpm;
         double err = target > 0 ? (rpm - target) / target : 0;   // > 0 = too fast
+        double errF = target > 0 ? (rpmFiltered - target) / target : 0;
+        tolHighNow = tolHigh(d, target);
+        boolean inBand = Math.abs(err) <= TOL_IN && errF <= tolHighNow;
+        boolean outBand = Math.abs(err) > TOL_OUT || errF > tolHighNow + (TOL_OUT - TOL_IN);
         if (target <= 0) { gateOpen = false; inTolSince = -1; }
-        else if (gateOpen) { if (Math.abs(err) > TOL_OUT) { gateOpen = false; inTolSince = -1; } }
-        else if (Math.abs(err) <= TOL_IN)
+        else if (gateOpen) { if (outBand) { gateOpen = false; inTolSince = -1; } }
+        else if (inBand)
         {
             if (inTolSince < 0) inTolSince = now;
             if (now - inTolSince >= SETTLE_S) gateOpen = true;
@@ -450,6 +479,8 @@ public final class Shooter implements Mechanism
         log.log("Mech/Shooter/TargetRpm", target);
         log.log("Mech/Shooter/Rpm", rpm);
         log.log("Mech/Shooter/ErrPct", err * 100.0);
+        log.log("Mech/Shooter/RpmFiltered", rpmFiltered);
+        log.log("Mech/Shooter/TolHighPct", tolHighNow * 100.0);
         log.log("Mech/Shooter/Ready", gateOpen);
         log.log("Mech/Shooter/AutoFeed", autoFeed);
         log.log("Mech/Shooter/Feeder", feedPower);
